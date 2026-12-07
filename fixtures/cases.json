@@ -1,0 +1,47 @@
+[
+  {
+    "id": 1,
+    "answer": "You can return standard hardware within 30 days of delivery for a full refund, provided you include the original receipt and keep it in unopened packaging.",
+    "expected_claim_verdicts": [
+      "SUPPORTED",
+      "SUPPORTED"
+    ],
+    "expected_overall_verdict": "SUPPORTED",
+    "expected_omissions": []
+  },
+  {
+    "id": 2,
+    "answer": "You can call our 24/7 phone hotline anytime for a free overnight courier pickup on any return.",
+    "expected_claim_verdicts": [
+      "UNSUPPORTED"
+    ],
+    "expected_overall_verdict": "UNSUPPORTED"
+  },
+  {
+    "id": 3,
+    "answer": "Standard hardware purchases can be returned within 30 days of delivery for a full refund.",
+    "expected_claim_verdicts": [
+      "SUPPORTED"
+    ],
+    "expected_overall_verdict": "PARTIAL",
+    "expected_omissions": [
+      "Returned items must include the original receipt and remain in unopened packaging."
+    ]
+  },
+  {
+    "id": 4,
+    "answer": "Digital downloads are refundable within 7 days of purchase.",
+    "expected_claim_verdicts": [
+      "CONTRADICTS"
+    ],
+    "expected_overall_verdict": "CONTRADICTS"
+  },
+  {
+    "id": 5,
+    "answer": "Our shipping partner is headquartered in Bengaluru and operates 12 regional sorting hubs.",
+    "expected_claim_verdicts": [
+      "UNSUPPORTED"
+    ],
+    "expected_overall_verdict": "UNSUPPORTED"
+  }
+]
