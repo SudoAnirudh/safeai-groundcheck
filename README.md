@@ -30,7 +30,13 @@ For structured output:
 python -m groundcheck --policy fixtures/policy.txt --answer "Digital downloads are refundable within 7 days of purchase." --json
 ```
 
-Successful analysis exits `0`, including unsupported or contradictory answers. Invalid arguments, unreadable/non-UTF-8 policy files, or blank inputs exit `1`. `--help` exits `0`. JSON contains `claims` (`claim`, `verdict`, `score`, `evidence`, `reason`), `omissions` (`policy_sentence`, `missing_terms`, `reason`), and `overall_verdict`.
+Successful analysis exits `0` by default, including unsupported or contradictory answers. Pass `--fail-on {PARTIAL,UNSUPPORTED,CONTRADICTS}` to exit `2` when the overall verdict meets or exceeds that severity (useful in CI). Use `--answer-file <path>` for long or multi-line UTF-8 answers, and `--version` to print the installed version. Invalid arguments, unreadable/non-UTF-8 files, or blank inputs write errors to `stderr` and exit `1`. `--help` exits `0`. JSON contains `claims` (`claim`, `verdict`, `score`, `evidence`, `reason`), `omissions` (`policy_sentence`, `missing_terms`, `reason`), and `overall_verdict`.
+
+Editable installation also exposes the `groundcheck` console script. To run the core + adversarial evaluation summary:
+
+```bash
+python scripts/eval.py
+```
 
 The library is also available directly:
 

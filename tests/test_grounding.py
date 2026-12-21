@@ -15,6 +15,7 @@ from groundcheck.splitter import content_tokens, extract_numbers, has_negation, 
 ROOT = Path(__file__).resolve().parents[1]
 POLICY = (ROOT / "fixtures/policy.txt").read_text(encoding="utf-8")
 CASES = json.loads((ROOT / "fixtures/cases.json").read_text(encoding="utf-8"))
+ADVERSARIAL_CASES = json.loads((ROOT / "fixtures/adversarial_cases.json").read_text(encoding="utf-8"))
 
 
 @pytest.mark.parametrize("case", CASES, ids=lambda c: str(c["id"]))
@@ -158,3 +159,74 @@ def test_policy_fixture_verbatim():
     assert len(CASES) == 5
     for case, section in zip(CASES, specification.split("### Case ")[1:]):
         assert case["answer"] == section.split('**AI Answer:** `"', 1)[1].split('"`', 1)[0]
+
+
+@pytest.mark.parametrize("marker", ["nonrefundable", "don't", "can't", "won't", "isn't", "aren't", "ineligible", "prohibited", "none"])
+def test_expanded_negation_markers(marker):
+    assert has_negation(f"Items are {marker} here")
+
+
+def test_double_negative_fee_polarity():
+    free_policy = ["Defective items reported within 14 days qualify for a free standard replacement shipment."]
+    paid_policy = ["Opened electronics are eligible for store credit only and incur a $15 restocking fee."]
+    claim = "Defective items reported within 14 days qualify for a standard replacement shipment with no fee."
+    assert score_claim(claim, free_policy).verdict == Verdict.SUPPORTED
+    paid_claim = "Opened electronics are eligible for store credit only with no restocking fee."
+    assert score_claim(paid_claim, paid_policy).verdict == Verdict.CONTRADICTS
+
+
+def test_numeric_subset_does_not_contradict():
+    policy = ["Customer support operates Monday through Friday from 9:00 AM to 6:00 PM IST via email only."]
+    result = score_claim("Customer support operates Monday through Friday from 9:00 AM via email only.", policy)
+    assert result.verdict == Verdict.SUPPORTED
+
+
+def test_invented_number_high_coverage_capped_at_partial():
+    policy = ["Digital downloads and gift cards are non-refundable after purchase."]
+    result = score_claim("Digital downloads and gift cards are non-refundable after 30 days of purchase.", policy)
+    assert result.verdict == Verdict.PARTIAL
+    assert result.score >= 0.50
+    assert result.reason == "Invented metric or timeframe without matching numeric evidence"
+
+
+def test_generic_topic_does_not_trigger_omission():
+    policy = index_policy(POLICY)
+    omissions = find_omissions("Defective items reported within 14 days qualify for a free standard replacement shipment.", policy)
+    assert omissions == []
+
+
+def test_cli_errors_go_to_stderr(capsys):
+    assert main(["--policy", "missing-policy.txt", "--answer", "Return items"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "error:" in captured.err
+
+
+def test_cli_answer_file_and_fail_on(tmp_path):
+    answer_file = tmp_path / "answer.txt"
+    answer_file.write_text("Digital downloads are refundable within 7 days of purchase.", encoding="utf-8")
+    assert main(["--policy", str(ROOT / "fixtures/policy.txt"), "--answer-file", str(answer_file)]) == 0
+    assert main([
+        "--policy", str(ROOT / "fixtures/policy.txt"),
+        "--answer-file", str(answer_file),
+        "--fail-on", "CONTRADICTS",
+    ]) == 2
+    assert main([
+        "--policy", str(ROOT / "fixtures/policy.txt"),
+        "--answer", CASES[0]["answer"],
+        "--fail-on", "PARTIAL",
+    ]) == 0
+
+
+def test_cli_version(capsys):
+    assert main(["--version"]) == 0
+    assert "groundcheck" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("case", ADVERSARIAL_CASES, ids=lambda c: c["id"])
+def test_adversarial_cases(case):
+    report = check_grounding(POLICY, case["answer"])
+    assert [c.verdict.value for c in report.claims] == case["expected_claim_verdicts"]
+    assert report.overall_verdict.value == case["expected_overall_verdict"]
+    if "expected_omissions" in case:
+        assert [o.policy_sentence for o in report.omissions] == case["expected_omissions"]

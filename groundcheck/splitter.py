@@ -10,7 +10,12 @@ through after before any all can could may might will would should must be
 been being is are was were do does did have has had include keep remain
 require required need only
 """.split())
-NEGATION_RE = re.compile(r"\b(?:not|no|never|non[-\s]refundable|cannot|excluded|without)\b", re.I)
+NEGATION_RE = re.compile(
+    r"\b(?:not|no|never|none|neither|nor|non[-\s]?refundable|cannot|excluded|"
+    r"ineligible|prohibited|without|can't|won't|don't|doesn't|didn't|isn't|"
+    r"aren't|wasn't|weren't)\b",
+    re.I,
+)
 MANDATORY_RE = re.compile(r"\b(?:must|required|require|only\s+if|provided\s+that|need)\b", re.I)
 TOKEN_RE = re.compile(r"[^\W_]+", re.UNICODE)
 NUMBER_RE = re.compile(r"(?<!\w)(?:[$£€]\s*)?\d+(?:,\d{3})*(?:\.\d+)?")
@@ -38,7 +43,7 @@ def stem(token: str) -> str:
 def content_tokens(text: str) -> frozenset[str]:
     """Return unique normalized content tokens; numbers are retained."""
     normalized = normalize_text(text)
-    normalized = re.sub(r"\bnon[-\s]refundable\b", "refundable", normalized)
+    normalized = re.sub(r"\bnon[-\s]?refundable\b", "refundable", normalized)
     return frozenset(stem(t) for t in TOKEN_RE.findall(normalized) if t not in STOPWORDS)
 
 

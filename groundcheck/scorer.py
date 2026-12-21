@@ -8,6 +8,10 @@ from .splitter import (
     negation_terms, normalize_text, split_claims, split_sentences,
 )
 
+GENERIC_TOPIC_TOKENS = frozenset({"item", "thing", "product", "purchase"})
+NO_FEE_RE = re.compile(r"\b(?:no|without(?:\s+a|\s+any)?)\s+(?:fee|fees|cost|costs|charge|charges)\b", re.I)
+
+
 
 @dataclass(frozen=True)
 class PolicySentence:
@@ -51,14 +55,31 @@ def _best(claim_tokens: frozenset[str], sentences: list[PolicySentence]) -> tupl
     return (best if coverage else None), coverage
 
 
+def _is_free_equivalent(text: str, tokens: frozenset[str]) -> bool:
+    return "free" in tokens or bool(NO_FEE_RE.search(text))
+
+
+def _is_paid(text: str, tokens: frozenset[str]) -> bool:
+    if NO_FEE_RE.search(text):
+        return False
+    return bool(tokens & {"fee", "cost", "charge"}) or bool(re.search(r"[$£€]\s*\d", text))
+
+
 def _polarity_flip(claim: str, sentence: PolicySentence) -> bool:
-    if has_negation(claim) != bool(sentence.negation_terms):
-        return True
     claim_tokens = content_tokens(claim)
     policy_tokens = sentence.tokens
-    claim_paid = bool(claim_tokens & {"fee", "cost", "charge"}) or bool(re.search(r"[$£€]\s*\d", claim))
-    policy_paid = bool(policy_tokens & {"fee", "cost", "charge"}) or bool(re.search(r"[$£€]\s*\d", sentence.text))
-    return ("free" in claim_tokens and policy_paid) or ("free" in policy_tokens and claim_paid)
+    claim_free = _is_free_equivalent(claim, claim_tokens)
+    policy_free = _is_free_equivalent(sentence.text, policy_tokens)
+    claim_paid = _is_paid(claim, claim_tokens)
+    policy_paid = _is_paid(sentence.text, policy_tokens)
+    if (claim_free and policy_paid) or (policy_free and claim_paid):
+        return True
+    claim_no_fee = bool(NO_FEE_RE.search(claim))
+    policy_no_fee = bool(NO_FEE_RE.search(sentence.text))
+    if claim_no_fee or policy_no_fee:
+        # "no fee" / "without a fee" carries free-equivalent polarity, not a raw action negation.
+        return False
+    return has_negation(claim) != bool(sentence.negation_terms)
 
 
 def score_claim(claim: str, policy_sentences: list[PolicySentence] | list[str]) -> ClaimResult:
@@ -67,39 +88,38 @@ def score_claim(claim: str, policy_sentences: list[PolicySentence] | list[str]) 
     if best is None:
         return ClaimResult(claim, Verdict.UNSUPPORTED, 0.0, None, "No content-token evidence in policy")
     numbers = extract_numbers(claim)
-    if coverage >= 0.35 and numbers and best.numbers and numbers != best.numbers:
+    if coverage >= 0.35 and numbers and best.numbers and not numbers.issubset(best.numbers):
         verdict, reason = Verdict.CONTRADICTS, "Numeric mismatch against matched policy rule"
-    elif numbers and not best.numbers and coverage < 0.50:
-        verdict, reason = Verdict.UNSUPPORTED, "Invented metric or timeframe without matching numeric evidence"
     elif coverage >= 0.40 and _polarity_flip(claim, best):
         verdict, reason = Verdict.CONTRADICTS, "Negation or polarity reversal against matched policy rule"
+    elif numbers and not best.numbers:
+        verdict = Verdict.UNSUPPORTED if coverage < 0.50 else Verdict.PARTIAL
+        reason = "Invented metric or timeframe without matching numeric evidence"
     else:
         verdict = Verdict.SUPPORTED if coverage >= 0.75 else Verdict.PARTIAL if coverage >= 0.35 else Verdict.UNSUPPORTED
         reason = f"Content-token coverage {coverage:.2%} against matched policy rule"
     return ClaimResult(claim, verdict, coverage, best.text, reason)
 
 
-def find_omissions(answer: str, policy_sentences: list[PolicySentence] | list[str]) -> list[OmissionFlag]:
-    """Flag relevant mandatory sentences with less than half their conditions covered.
+def _specific_topics(tokens: frozenset[str]) -> frozenset[str]:
+    specific = tokens - GENERIC_TOPIC_TOKENS
+    return specific if specific else tokens
 
-    Core topics are the subject before the requirement marker. Relevance may
-    also pass through a policy sentence matched by an answer claim at >=0.35.
-    This is a lexical heuristic, not a general grammatical condition parser.
-    """
-    sentences = _indexed(policy_sentences)
+
+def _find_omissions_with_matches(
+    answer: str,
+    sentences: list[PolicySentence],
+    matched: list[PolicySentence],
+) -> list[OmissionFlag]:
     answer_tokens = content_tokens(answer)
-    matched = []
-    for claim in split_claims(answer):
-        best, coverage = _best(content_tokens(claim), sentences)
-        if best is not None and coverage >= 0.35:
-            matched.append(best)
     omissions = []
     for sentence in sentences:
         if not sentence.is_mandatory or not sentence.condition_tokens:
             continue
-        relevant = (bool(sentence.topic_tokens & answer_tokens)
+        topic = _specific_topics(sentence.topic_tokens)
+        relevant = (bool(topic & answer_tokens)
                     or len(sentence.tokens & answer_tokens) >= 2
-                    or any(sentence.topic_tokens & other.topic_tokens for other in matched))
+                    or any(topic & _specific_topics(other.topic_tokens) for other in matched))
         present = sentence.condition_tokens & answer_tokens
         if relevant and len(present) / len(sentence.condition_tokens) < 0.50:
             omissions.append(OmissionFlag(
@@ -109,11 +129,30 @@ def find_omissions(answer: str, policy_sentences: list[PolicySentence] | list[st
     return omissions
 
 
+def find_omissions(answer: str, policy_sentences: list[PolicySentence] | list[str]) -> list[OmissionFlag]:
+    """Flag relevant mandatory sentences with less than half their conditions covered.
+
+    Core topics are the subject before the requirement marker. Relevance may
+    also pass through a policy sentence matched by an answer claim at >=0.35.
+    Generic nouns (e.g. 'item', 'product') do not establish relevance alone.
+    This is a lexical heuristic, not a general grammatical condition parser.
+    """
+    sentences = _indexed(policy_sentences)
+    matched = []
+    for claim in split_claims(answer):
+        best, coverage = _best(content_tokens(claim), sentences)
+        if best is not None and coverage >= 0.35:
+            matched.append(best)
+    return _find_omissions_with_matches(answer, sentences, matched)
+
+
 def check_grounding(policy_text: str, answer_text: str) -> GroundingReport:
     """Return per-claim results, omissions and the highest-severity overall verdict."""
     sentences = index_policy(policy_text)
+    by_text = {s.text: s for s in sentences}
     claims = [score_claim(claim, sentences) for claim in split_claims(answer_text)]
-    omissions = find_omissions(answer_text, sentences)
+    matched = [by_text[c.evidence] for c in claims if c.evidence in by_text and c.score >= 0.35]
+    omissions = _find_omissions_with_matches(answer_text, sentences, matched)
     priority = (Verdict.CONTRADICTS, Verdict.UNSUPPORTED, Verdict.PARTIAL, Verdict.SUPPORTED)
     overall = next((v for v in priority if any(c.verdict == v for c in claims)), Verdict.UNSUPPORTED)
     if overall == Verdict.SUPPORTED and omissions:

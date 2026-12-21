@@ -12,5 +12,8 @@ dev = ["pytest>=8.0"]
 testpaths = ["tests"]
 pythonpath = ["."]
 
+[project.scripts]
+groundcheck = "groundcheck.cli:main"
+
 [tool.setuptools]
 packages = ["groundcheck"]

@@ -1,0 +1,73 @@
+[
+  {
+    "id": "adv-1-nonrefundable",
+    "category": "negation",
+    "answer": "Digital downloads are nonrefundable after purchase.",
+    "expected_claim_verdicts": ["SUPPORTED"],
+    "expected_overall_verdict": "SUPPORTED"
+  },
+  {
+    "id": "adv-2-contraction-negation",
+    "category": "negation",
+    "answer": "Standard hardware purchases don't qualify for a return within 30 days of delivery.",
+    "expected_claim_verdicts": ["CONTRADICTS"],
+    "expected_overall_verdict": "CONTRADICTS"
+  },
+  {
+    "id": "adv-3-double-negative-free",
+    "category": "polarity",
+    "answer": "Defective items reported within 14 days qualify for a standard replacement shipment with no fee.",
+    "expected_claim_verdicts": ["SUPPORTED"],
+    "expected_overall_verdict": "SUPPORTED"
+  },
+  {
+    "id": "adv-4-no-fee-vs-paid",
+    "category": "polarity",
+    "answer": "Opened electronics are eligible for store credit only with no restocking fee.",
+    "expected_claim_verdicts": ["CONTRADICTS"],
+    "expected_overall_verdict": "CONTRADICTS"
+  },
+  {
+    "id": "adv-5-numeric-subset",
+    "category": "numeric",
+    "answer": "Customer support operates Monday through Friday from 9:00 AM via email only.",
+    "expected_claim_verdicts": ["SUPPORTED"],
+    "expected_overall_verdict": "SUPPORTED"
+  },
+  {
+    "id": "adv-6-numeric-mismatch",
+    "category": "numeric",
+    "answer": "Standard hardware purchases may be returned within 14 days of delivery for a full refund.",
+    "expected_claim_verdicts": ["CONTRADICTS"],
+    "expected_overall_verdict": "CONTRADICTS"
+  },
+  {
+    "id": "adv-7-invented-number-high-coverage",
+    "category": "numeric",
+    "answer": "Digital downloads and gift cards are non-refundable after 30 days of purchase.",
+    "expected_claim_verdicts": ["PARTIAL"],
+    "expected_overall_verdict": "PARTIAL"
+  },
+  {
+    "id": "adv-8-generic-topic-no-false-omission",
+    "category": "omission",
+    "answer": "Defective items reported within 14 days qualify for a free standard replacement shipment.",
+    "expected_claim_verdicts": ["SUPPORTED"],
+    "expected_overall_verdict": "SUPPORTED",
+    "expected_omissions": []
+  },
+  {
+    "id": "adv-9-mixed-clause",
+    "category": "splitting",
+    "answer": "Returns are accepted within 30 days, and we provide free overnight courier pickup.",
+    "expected_claim_verdicts": ["SUPPORTED", "UNSUPPORTED"],
+    "expected_overall_verdict": "UNSUPPORTED"
+  },
+  {
+    "id": "adv-10-paraphrase-blindness",
+    "category": "known_limitation",
+    "answer": "You have one month to send back unused goods.",
+    "expected_claim_verdicts": ["UNSUPPORTED"],
+    "expected_overall_verdict": "UNSUPPORTED"
+  }
+]
